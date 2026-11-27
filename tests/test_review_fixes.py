@@ -269,13 +269,29 @@ def test_a_damaged_setup_file_says_to_log_in_again(home, content):
     with pytest.raises(config.SetupNeeded) as problem:
         config.load_config()
     assert "damaged" in str(problem.value)
-    assert "myclub_mcp login" in str(problem.value)
+    assert config.how_to_log_in() in str(problem.value)
 
 
-def test_not_set_up_yet_gives_a_command_that_works_without_python_on_path(home):
+def test_not_set_up_yet_says_how_to_log_in_on_this_computer(home):
     with pytest.raises(config.SetupNeeded) as problem:
         config.load_config()
-    assert sys.executable in str(problem.value)
+    assert config.how_to_log_in() in str(problem.value)
+
+
+def test_without_the_installers_shortcut_the_full_command_is_given(tmp_path, monkeypatch):
+    # python is usually not on PATH for someone who used the installer: name this very python.
+    python = tmp_path / "venv" / "Scripts" / "python.exe"
+    monkeypatch.setattr(config.sys, "executable", str(python))
+    assert f'"{python}" -m myclub_mcp login' in config.how_to_log_in()
+
+
+def test_with_the_windows_installers_shortcut_it_says_to_double_click_it(tmp_path, monkeypatch):
+    python = tmp_path / "venv" / "Scripts" / "python.exe"
+    (tmp_path / "login.cmd").write_text("@echo off", encoding="utf-8")
+    monkeypatch.setattr(config.sys, "executable", str(python))
+    monkeypatch.setattr(config.os, "name", "nt")
+    assert "Double-click login.cmd" in config.how_to_log_in()
+    assert str(tmp_path) in config.how_to_log_in()
 
 
 def test_a_credential_store_that_fails_says_to_log_in_again(home, monkeypatch):
