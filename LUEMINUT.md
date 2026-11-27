@@ -24,7 +24,7 @@ Ohjelma toimii omalla koneellasi ja kirjautuu seurasi myClub-sivulle sinun tunnu
 | Ilmoittautumiset, joissa on rajattu määrä paikkoja | Ei. Ilmoittaudu myClubissa |
 | Menneet tapahtumat | Ei. myClub näyttää jäsenille vain tulevat tapahtumat |
 | Oman tunnuksesi ulkopuolisten merkitseminen, tapahtumien muokkaus, viestit, hallintanäkymä | Ei. Ohjelma estää nämä pyynnöt |
-| Tunnus, jolla on useita jäseniä (vanhempi ja lapset) | Kyllä. Kerro, kenen tapahtumista on kyse ("minä" tai lapsen nimi). Jos et kerro, Claude kysyy |
+| Tunnus, jolla on useita jäseniä (vanhempi ja lapset) | Kyllä. Kerro, kenen tapahtumista on kyse ("minä" tai lapsen nimi). Jos et kerro, Claude kysyy. Katso [sivun loppu](#yksi-tunnus-monta-jäsentä) |
 
 ## Tietosuoja: mitä tekoäly näkee
 
@@ -106,3 +106,11 @@ macOS:ssä sama tehdään Päätteessä: `~/.local/share/myclub-mcp/venv/bin/pyt
 - Jos tunnuksella on useita jäseniä, mitään ei lueta eikä muuteta ennen kuin jäsen on nimetty. Yhdelle jäsenelle näytettyä muutoslistaa ei voi hyväksyä toisen nimissä.
 - Mitään ei muuteta ennen kuin olet nähnyt listan muutoksista ja hyväksynyt sen.
 - Jokaisen muutoksen jälkeen ohjelma tarkistaa myClubista, että muutos näkyy siellä.
+
+## Yksi tunnus, monta jäsentä
+
+Vanhemman myClub-tunnuksella on usein myös lapset. Ohjelma toimii silloin yhden jäsenen nimissä kerrallaan, sen jonka nimeät: "mitä Liisalla on ensi viikolla?", "merkitse minut tiistaille". Jos ei ole selvää, ketä tarkoitat, Claude kysyy eikä arvaa, ja jokaisessa vastauksessa kerrotaan, kenen tapahtumista on kyse.
+
+Jäsen vaihdetaan samalla tavalla kuin myClubin oikean yläkulman valikosta, ja sen jälkeen ohjelma tarkistaa sivulta, että myClub todella vaihtoi jäsenen, ennen kuin se lukee tai muuttaa mitään. Jos tätä ei voi varmistaa, ohjelma pysähtyy ja kertoo siitä.
+
+Tämä osa on uusi versiossa 0.2, ja sitä on toistaiseksi testattu vain myClubia jäljittelevällä testisivulla, ei oikealla perhetunnuksella. Jos ohjelma pysähtyy sinun tunnuksellasi ilmoitukseen, mitään ei muutettu; [kerro siitä](https://github.com/NoVaselineTonight/myclub-mcp/issues).
