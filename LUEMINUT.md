@@ -11,6 +11,7 @@ Ohjelma toimii omalla koneellasi ja kirjautuu seurasi myClub-sivulle sinun tunnu
 - "Merkitse minut osallistuvaksi kaikkiin LePy tytöt 2014 -tiistaitreeneihin jouluun asti."
 - "Merkitse minut poissa olevaksi perjantaina, syy: matkoilla."
 - "Mihin joulukuun tapahtumiin en ole vielä vastannut?"
+- "Merkitse lapseni kaikkiin ensi viikon treeneihin." (kun samalla tunnuksella on myös lapsesi)
 
 ## Mitä se tekee ja mitä ei
 
@@ -18,12 +19,20 @@ Ohjelma toimii omalla koneellasi ja kirjautuu seurasi myClub-sivulle sinun tunnu
 |---|---|
 | Lukee tulevat tapahtumasi | Kyllä, koko kauden ajalta |
 | Näyttää osallistujat, poissaolijat ja vastaamattomat | Kyllä, omista tapahtumistasi, siltä osin kuin myClub näyttää ne sinulle |
-| Merkitsee **sinut** osallistuvaksi tai poissa olevaksi, tai poistaa vastauksesi | Kyllä, mutta näyttää ensin listan ja kysyy luvan |
+| Merkitsee **sinut** (tai samalla tunnuksella olevan lapsesi) osallistuvaksi tai poissa olevaksi, tai poistaa vastauksen | Kyllä, mutta näyttää ensin listan ja kysyy luvan |
 | Maksulliset tapahtumat | Vain jos hyväksyt erikseen juuri sen hinnan |
 | Ilmoittautumiset, joissa on rajattu määrä paikkoja | Ei. Ilmoittaudu myClubissa |
 | Menneet tapahtumat | Ei. myClub näyttää jäsenille vain tulevat tapahtumat |
-| Muiden merkitseminen, tapahtumien muokkaus, viestit, hallintanäkymä | Ei. Ohjelma estää nämä pyynnöt |
-| Tunnus, jolla on useita jäseniä (vanhempi ja lapset) | Ei vielä. Ohjelma kieltäytyy mieluummin kuin arvaa, kenen nimissä toimia |
+| Oman tunnuksesi ulkopuolisten merkitseminen, tapahtumien muokkaus, viestit, hallintanäkymä | Ei. Ohjelma estää nämä pyynnöt |
+| Tunnus, jolla on useita jäseniä (vanhempi ja lapset) | Kyllä. Kerro, kenen tapahtumista on kyse ("minä" tai lapsen nimi). Jos et kerro, Claude kysyy. Katso alla |
+
+### Yksi tunnus, monta jäsentä
+
+Vanhemman myClub-tunnuksella on usein myös lapset. Ohjelma toimii silloin yhden jäsenen nimissä kerrallaan, sen jonka nimeät: "mitä Liisalla on ensi viikolla?", "merkitse minut tiistaille". Jos ei ole selvää, ketä tarkoitat, Claude kysyy eikä arvaa, ja jokaisessa vastauksessa kerrotaan, kenen tapahtumista on kyse.
+
+Jäsen vaihdetaan samalla tavalla kuin myClubin oikean yläkulman valikosta, ja sen jälkeen ohjelma tarkistaa sivulta, että myClub todella vaihtoi jäsenen, ennen kuin se lukee tai muuttaa mitään. Jos tätä ei voi varmistaa, ohjelma pysähtyy ja kertoo siitä.
+
+Tämä osa on uusi versiossa 0.2, ja sitä on toistaiseksi testattu vain myClubia jäljittelevällä testisivulla, ei oikealla perhetunnuksella. Jos ohjelma pysähtyy sinun tunnuksellasi ilmoitukseen, mitään ei muutettu; [kerro siitä](https://github.com/NoVaselineTonight/myclub-mcp/issues).
 
 ## Tietosuoja: mitä tekoäly näkee
 
@@ -33,6 +42,7 @@ Ohjelma toimii omalla koneellasi. Kun kysyt Claudelta jotain, Claude kysyy ohjel
 |---|---|
 | Omat tulevat tapahtumasi | Nimi, päivä ja kellonaika, ryhmä, paikka, tapahtumatyyppi, osallistujamäärä, oma vastauksesi, hinta, vapaat paikat |
 | Omien tapahtumiesi osallistujalistat | **Jokaisesta henkilöstä nimi ja rooli (pelaaja, valmentaja, ...). Ei mitään muuta.** |
+| Oman tunnuksesi jäsenet (sinä ja lapsesi) | Heidän nimensä |
 
 **Pelaajista tai muista henkilöistä ei anneta tekoälylle mitään muita henkilötietoja.** Ei puhelinnumeroita, sähköpostiosoitteita, kotiosoitteita, syntymäaikoja, huoltajien tietoja, kuvia, pelinumeroita, jäsennumeroita, terveystietoja, laskuja eikä viestejä.
 
@@ -52,18 +62,37 @@ Tarvitset ensin kaksi asiaa:
 - [Claude-työpöytäsovellus](https://claude.ai/download), asennettuna ja kerran avattuna.
 - [Python](https://www.python.org/downloads/), versio 3.11 tai uudempi. Windowsissa rastita asennusohjelman ensimmäisellä sivulla **Add python.exe to PATH**.
 
-Sitten:
+Liitä sitten yksi rivi komentoikkunaan.
+
+**Windows**: avaa PowerShell (paina Windows-näppäintä, kirjoita `PowerShell` ja paina Enter) ja liitä:
+
+```powershell
+irm https://raw.githubusercontent.com/NoVaselineTonight/myclub-mcp/main/install.ps1 | iex
+```
+
+**macOS tai Linux**: avaa Pääte (Terminal) ja liitä:
+
+```sh
+sh -c "$(curl -fsSL https://raw.githubusercontent.com/NoVaselineTonight/myclub-mcp/main/install.sh)"
+```
+
+Komento lataa uusimman version ja asentaa sen. Sen jälkeen:
+
+1. **Vastaa kysymyksiin**: seuran nimi (osa ennen `.myclub.fi`, esimerkiksi `lepy`), myClub-sähköpostisi ja salasanasi sekä se, pysytkö kirjautuneena.
+2. **Käynnistä Claude uudelleen**: sulje se kokonaan (Windowsissa myös kellon vieressä olevasta kuvakkeesta) ja avaa uudelleen.
+3. **Kokeile**: kysy Claudelta "Mitä tapahtumia minulla on myClubissa ensi viikolla?"
+
+Kun haluat päivittää ohjelman, liitä sama rivi uudelleen.
+
+### Ilman komentoikkunaa
 
 1. **Lataa** [myclub-mcp.zip](https://github.com/NoVaselineTonight/myclub-mcp/releases/latest/download/myclub-mcp.zip).
 2. **Pura zip**: napsauta sitä hiiren oikealla ja valitse **Pura kaikki**. Asennus ei toimi suoraan zipin sisältä.
 3. **Käynnistä asennus** puretusta kansiosta.
    - Windows: kaksoisnapsauta `install.cmd`. Jos Windows näyttää ilmoituksen "Windows suojasi tietokonettasi", valitse **Lisätietoja** ja sitten **Suorita joka tapauksessa**.
    - macOS: avaa Pääte (Terminal), kirjoita `sh ` (ja välilyönti), vedä `install.sh` ikkunaan ja paina Enter.
-4. **Vastaa kysymyksiin**: seuran nimi (osa ennen `.myclub.fi`, esimerkiksi `lepy`), myClub-sähköpostisi ja salasanasi sekä se, pysytkö kirjautuneena.
-5. **Käynnistä Claude uudelleen**: sulje se kokonaan (Windowsissa myös kellon vieressä olevasta kuvakkeesta) ja avaa uudelleen.
-6. **Kokeile**: kysy Claudelta "Mitä tapahtumia minulla on myClubissa ensi viikolla?"
 
-Kun haluat päivittää ohjelman, lataa uusin zip ja aja asennus uudelleen.
+Jatka sitten yllä olevista kolmesta kohdasta.
 
 Salasanasi tallentuu vain omalle koneellesi (Windowsissa tunnistetietojen hallintaan, macOS:ssä avainnippuun), ja vain jos valitset pysyväsi kirjautuneena.
 
@@ -81,6 +110,7 @@ macOS:ssä sama tehdään Päätteessä: `~/.local/share/myclub-mcp/venv/bin/pyt
 
 ## Turvallisuus
 
-- Ohjelma voi lähettää myClubiin vain ennalta sallittuja pyyntöjä: kirjautumisen, omien tapahtumiesi lukemisen ja oman osallistumisesi muutoksen. Kaikki muu estetään.
+- Ohjelma voi lähettää myClubiin vain ennalta sallittuja pyyntöjä: kirjautumisen, omien tapahtumiesi lukemisen, oman osallistumisesi muutoksen ja vaihdon oman tunnuksesi jäseneen, jonka olet nimennyt. Kaikki muu estetään.
+- Jos tunnuksella on useita jäseniä, mitään ei lueta eikä muuteta ennen kuin jäsen on nimetty. Yhdelle jäsenelle näytettyä muutoslistaa ei voi hyväksyä toisen nimissä.
 - Mitään ei muuteta ennen kuin olet nähnyt listan muutoksista ja hyväksynyt sen.
 - Jokaisen muutoksen jälkeen ohjelma tarkistaa myClubista, että muutos näkyy siellä.

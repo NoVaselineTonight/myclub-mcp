@@ -28,7 +28,7 @@ from .parse import (
 
 MAX_REDIRECTS = 5
 SCRIPT_ACCEPT = "text/javascript, application/javascript, application/ecmascript, application/x-ecmascript, */*; q=0.01"
-USER_AGENT = "myclub-mcp/0.1 (personal attendance helper)"
+USER_AGENT = "myclub-mcp/0.2 (personal attendance helper)"
 
 
 class MyClubError(Exception):

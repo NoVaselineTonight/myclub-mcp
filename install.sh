@@ -1,9 +1,23 @@
 #!/bin/sh
-# myclub-mcp installer for macOS and Linux. Run:  sh install.sh
+# myclub-mcp installer for macOS and Linux.
+#
+# With one line, straight from GitHub (downloads the newest release):
+#   sh -c "$(curl -fsSL https://raw.githubusercontent.com/NoVaselineTonight/myclub-mcp/main/install.sh)"
+# Or from an unzipped download:
+#   sh install.sh
+#
 # Installs into ~/.local/share/myclub-mcp, asks for your myClub login, and adds the server to Claude desktop.
 set -e
 TARGET="${MYCLUB_MCP_INSTALL_DIR:-$HOME/.local/share/myclub-mcp}"
-HERE="$(cd "$(dirname "$0")" && pwd)"
+RELEASE="${MYCLUB_MCP_ZIP:-https://github.com/NoVaselineTonight/myclub-mcp/releases/latest/download/myclub-mcp.zip}"
+
+# Run as a file, the program is the one next to that file. Run with the one line above there
+# is no such file ($0 is then just "sh"), and looking in the current folder instead could
+# install whatever project happens to be there: the release is downloaded.
+case "$0" in
+  *install.sh) HERE="$(cd "$(dirname "$0")" && pwd)" ;;
+  *) HERE="" ;;
+esac
 
 PY=""
 for candidate in python3.13 python3.12 python3.11 python3; do
@@ -18,16 +32,38 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 
-# What to install: the .whl next to this file (the release zip), or, when there is none,
-# this folder itself (the source as downloaded from GitHub with Code, Download ZIP).
-PACKAGE="$(ls "$HERE"/myclub_mcp-*.whl 2>/dev/null | tail -n 1)"
-if [ -z "$PACKAGE" ] && [ -f "$HERE/pyproject.toml" ]; then
-  PACKAGE="$HERE"
-fi
-if [ -z "$PACKAGE" ]; then
-  echo "Could not find the program next to this installer."
-  echo "Unzip the whole download first, then run install.sh from the unzipped folder."
-  exit 1
+if [ -z "$HERE" ]; then
+  # What to install: the .whl inside the newest release zip.
+  WORK="$(mktemp -d)"
+  trap 'rm -rf "$WORK"' EXIT
+  echo "Downloading myclub-mcp ..."
+  if [ -f "$RELEASE" ]; then
+    cp "$RELEASE" "$WORK/myclub-mcp.zip"
+  else
+    curl -fsSL -o "$WORK/myclub-mcp.zip" "$RELEASE" || {
+      echo "The download failed. Check the internet connection and run the same line again."
+      exit 1
+    }
+  fi
+  # Python is needed anyway, so it does the unzipping: not every system has unzip.
+  "$PY" -m zipfile -e "$WORK/myclub-mcp.zip" "$WORK"
+  PACKAGE="$(ls "$WORK"/*/myclub_mcp-*.whl 2>/dev/null | tail -n 1)"
+  if [ -z "$PACKAGE" ]; then
+    echo "The download does not contain the program. Try again later."
+    exit 1
+  fi
+else
+  # What to install: the .whl next to this file (the release zip), or, when there is none,
+  # this folder itself (the source as downloaded from GitHub with Code, Download ZIP).
+  PACKAGE="$(ls "$HERE"/myclub_mcp-*.whl 2>/dev/null | tail -n 1)"
+  if [ -z "$PACKAGE" ] && [ -f "$HERE/pyproject.toml" ]; then
+    PACKAGE="$HERE"
+  fi
+  if [ -z "$PACKAGE" ]; then
+    echo "Could not find the program next to this installer."
+    echo "Unzip the whole download first, then run install.sh from the unzipped folder."
+    exit 1
+  fi
 fi
 
 echo "Installing into $TARGET ..."

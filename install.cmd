@@ -69,7 +69,7 @@ echo Done. Quit Claude desktop fully and open it again, then ask it: What do I h
 echo To log in again, log out or remove the program later, double-click login.cmd, logout.cmd
 echo or uninstall.cmd in this folder:
 echo   %TARGET%
-if not "%MYCLUB_MCP_INSTALL_ONLY%"=="1" pause
+call :wait
 exit /b 0
 
 :nopython
@@ -111,5 +111,13 @@ echo.
 echo The installation did not finish. Nothing was added to Claude. Run install.cmd again to retry.
 
 :stop
-if not "%MYCLUB_MCP_INSTALL_ONLY%"=="1" pause
+call :wait
 exit /b 1
+
+rem Keep a double-clicked window open until a key is pressed. Not when started from a
+rem terminal by install.ps1, where the window stays open anyway.
+:wait
+if "%MYCLUB_MCP_INSTALL_ONLY%"=="1" exit /b 0
+if "%MYCLUB_MCP_NO_PAUSE%"=="1" exit /b 0
+pause
+exit /b 0
