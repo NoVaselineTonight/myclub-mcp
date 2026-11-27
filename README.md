@@ -26,15 +26,7 @@ Suomeksi: katso [LUEMINUT.md](LUEMINUT.md).
 | Sign-up events with limited spots | No. Register in myClub |
 | Past events | No. myClub only lists upcoming events to members |
 | Mark anyone outside your own login, edit events, send messages, coach/admin area | No. The server refuses these requests in code |
-| Logins with several members (a parent with children) | Yes. Say whose events you mean ("me", or the child's name). If you don't, Claude asks. See below |
-
-### One login, several members
-
-A parent's myClub login often also holds their children. The program then acts as one member at a time, the one you name: "what does Liisa have next week?", "mark me in on Tuesday". If it is not clear who you mean, Claude asks instead of guessing, and every answer says whose events it is about.
-
-It switches member the same way the menu at the top right of myClub does, and then checks on the page that myClub really switched before it reads or changes anything. If it cannot confirm that, it stops with a message.
-
-This part is new in 0.2 and has so far only been tested against a stand-in for myClub, not with a real family login. If it stops with a message on yours, nothing was changed; please [report it](https://github.com/NoVaselineTonight/myclub-mcp/issues).
+| Logins with several members (a parent with children) | Yes. Say whose events you mean ("me", or the child's name). If you don't, Claude asks |
 
 ## Privacy: what the AI gets to see
 
