@@ -1,0 +1,12 @@
+captures/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.superpowers/
+dist/
+
+# Working notes with personal details: kept on the author's computer only
+CLAUDE.md
+myclub-mcp-design.md
+myclub-mcp-plan.md
