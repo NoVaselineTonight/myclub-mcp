@@ -48,6 +48,12 @@ _ABSENCE_FORM = {
     "participation[indication_id]": r"3",
     "participation[comment]": r"[^\x00-\x1f]{0,300}",
 }
+# Switching to another member of the same login (a parent and a child): the account menu's
+# own link. Allowed only for the one member the caller named, which the client takes from
+# that menu. NOT yet seen on the live site: the client checks on the page that myClub
+# really switched, and refuses to go on when it did not.
+_SELECT_PATH = "/flow/select_account"
+
 _SIGN_IN_FORM = {
     "authenticity_token": r"[!-~]+",
     "user_session[email]": r"[^\x00-\x1f]+",
@@ -94,6 +100,7 @@ def check(
     club: str,
     *,
     attendance_event_id: int | None = None,
+    select_member_id: int | None = None,
     form: dict[str, str] | None = None,
 ) -> None:
     """Return None if the request is allowed, raise BlockedRequest otherwise.
@@ -143,6 +150,12 @@ def check(
             if method == "GET" and form is not None:
                 raise blocked("a GET carries no form", where)
             return None
+
+    if method == "GET" and path == _SELECT_PATH and select_member_id is not None:
+        named = isinstance(select_member_id, int) and not isinstance(select_member_id, bool) and select_member_id > 0
+        if form is None and named and parts.query == f"id={select_member_id}":
+            return None
+        raise blocked("not the member being selected", where)
 
     match = re.fullmatch(_ATTENDANCE_PATH, path, flags=re.ASCII)
     if method == "GET" and match and attendance_event_id is not None:

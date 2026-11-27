@@ -193,6 +193,7 @@ def test_overview_survives_one_unreadable_participant_page(client, site):
 def test_mcp_server_exposes_the_tools():
     tools = asyncio.run(server.build_server(lambda: None).list_tools())
     assert {tool.name for tool in tools} == {
+        "list_members",
         "list_events",
         "get_participants",
         "attendance_overview",

@@ -58,3 +58,4 @@ class Participants:
 class Member:
     id: int
     name: str
+    active: bool = False  # the account menu marks this one as the current member

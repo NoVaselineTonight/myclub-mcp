@@ -131,8 +131,10 @@ class PreviewStore:
         self._seen: dict[tuple, tuple[float, frozenset, str]] = {}
 
     @staticmethod
-    def _key(plan: list[PlannedChange], status: str) -> tuple:
-        return status, tuple(sorted(change.event_id for change in plan))
+    def _key(plan: list[PlannedChange], status: str, who: int | None = None) -> tuple:
+        # who: the member the preview was made for. A preview shown for a child must never
+        # let the same change through for the parent, or the other way round.
+        return who, status, tuple(sorted(change.event_id for change in plan))
 
     @staticmethod
     def _signature(plan: list[PlannedChange]) -> frozenset:
@@ -143,18 +145,20 @@ class PreviewStore:
 
         return frozenset((c.event_id, c.action, c.reason, c.warnings, c.current, shown(c.event)) for c in plan)
 
-    def remember(self, plan: list[PlannedChange], status: str, extra: str = "") -> None:
-        self._seen[self._key(plan, status)] = (self._clock(), self._signature(plan), extra)
+    def remember(self, plan: list[PlannedChange], status: str, extra: str = "", who: int | None = None) -> None:
+        self._seen[self._key(plan, status, who)] = (self._clock(), self._signature(plan), extra)
 
-    def check(self, plan: list[PlannedChange], status: str, extra: str = "") -> Literal["ok", "missing", "changed"]:
+    def check(
+        self, plan: list[PlannedChange], status: str, extra: str = "", who: int | None = None
+    ) -> Literal["ok", "missing", "changed"]:
         """extra is anything else the user saw in the preview (the reason for absence)."""
-        entry = self._seen.get(self._key(plan, status))
+        entry = self._seen.get(self._key(plan, status, who))
         if entry is None or self._clock() - entry[0] > self._ttl:
             return "missing"
         return "ok" if (entry[1], entry[2]) == (self._signature(plan), extra) else "changed"
 
-    def forget(self, plan: list[PlannedChange], status: str) -> None:
-        self._seen.pop(self._key(plan, status), None)
+    def forget(self, plan: list[PlannedChange], status: str, who: int | None = None) -> None:
+        self._seen.pop(self._key(plan, status, who), None)
 
     def clear(self) -> None:
         """Forget every preview: they were shown to whoever was logged in before."""
@@ -292,13 +296,15 @@ def set_my_attendance(
     now = now or datetime.now(HELSINKI)
     # Only events on the member's own list are considered; anything else comes back as not_found.
     events = fetch_events_by_id(client, event_ids, sleep=sleep)
+    # Previews are kept per member of the login. Read after the fetch above: that is what signs in.
+    who = getattr(client, "active_member_id", None)
     plan = plan_changes(events, event_ids, status, now)
     changes = [change_dict(change) for change in plan]
 
     extras = {"reason_for_absence": reason_text} if reason_text else {}
 
     def preview(note: str) -> dict:
-        previews.remember(plan, status, reason_text)
+        previews.remember(plan, status, reason_text, who)
         return {"applied": False, "changes": changes, **extras, "note": note}
 
     if not confirm:
@@ -308,7 +314,7 @@ def set_my_attendance(
             "alone unless the user accepts that specific price and its event id is passed in accept_charges_for."
         )
 
-    state = previews.check(plan, status, reason_text)
+    state = previews.check(plan, status, reason_text, who)
     if state == "missing":
         return preview(
             "Nothing was changed: there is no recent preview of exactly this request, so this is the preview. "
@@ -343,7 +349,7 @@ def set_my_attendance(
             "note": "Nothing was changed: marking in/out is switched off in this computer's myclub-mcp setup.",
         }
 
-    previews.forget(plan, status)
+    previews.forget(plan, status, who)
     counts = {"applied": 0, "failed": 0, "unconfirmed": 0, "not_attempted": 0, "skipped": 0,
               "needs_billing_ok": left_for_billing}
     stopped = False

@@ -174,7 +174,11 @@ def test_mcp_server_end_to_end_over_stdio():
     with StdioServer() as mcp:
         listed = mcp.request("tools/list")["result"]["tools"]
         assert {tool["name"] for tool in listed} == {
-            "list_events", "get_participants", "attendance_overview", "set_my_attendance"}
+            "list_members", "list_events", "get_participants", "attendance_overview", "set_my_attendance"}
+        members = mcp.call("list_members")
+        assert members["is_error"] is False
+        assert len(members["data"]["members"]) >= 1
+        print(f"\n[live] this login has {len(members['data']['members'])} member(s)")
 
         week = mcp.call("list_events", start=today.isoformat(), end=(today + timedelta(days=7)).isoformat())
         assert week["is_error"] is False

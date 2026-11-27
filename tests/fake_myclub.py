@@ -47,13 +47,45 @@ class FakeMyClub:
         self.absence_indication_id = "3"
         self.reject_absence_posts = False
         self.form_for_yes_ids: set[int] = set()  # events where even "in" is answered with a form
+        # Members of the login. Switching between them has NOT been seen on the live site: this
+        # models the assumption the program is built on (the account menu's own link switches the
+        # session, then lands on the home page) so that the program's checks can be tested.
+        self.members: list[tuple[int, str]] = list(make_fixtures.MEMBERS)
+        self.active: int = self.members[0][0]
+        self.selects: list[int] = []  # every member id a switch was asked for
+        self.ignore_select = False  # myClub answers the switch as usual but stays on the same member
+        self.edit_members: list[int] = []  # who was the current member at each in/out request
+        self._indexes: dict[int, list[dict]] = {}
+        self._state: dict[int, tuple[dict, dict]] = {}
         self.set_index(make_fixtures.index_entries())
         self.overrides: dict[tuple[str, str], httpx.Response] = {}
 
     def set_index(self, entries: list[dict]) -> None:
-        page = make_fixtures.list_page(entries)
+        """The event list of the member that is current right now."""
+        self._indexes[self.active] = entries
+        self._render()
+
+    def _render(self) -> None:
+        page = make_fixtures.list_page(self._indexes[self.active], self.members, self.active)
         self.pages["/flow/"] = page
         self.pages["/flow/events"] = page
+
+    def add_member(self, member_id: int, name: str, entries: list[dict] | None = None) -> None:
+        """A second member on the same login, with an event list and answers of their own."""
+        self.members.append((member_id, name))
+        self._indexes[member_id] = make_fixtures.index_entries() if entries is None else entries
+        self._state[member_id] = (make_fixtures.event_blocks(), {})
+        self._render()
+
+    def activate(self, member_id: int) -> None:
+        """Make another member the current one, as a switch does (or as someone doing it elsewhere would)."""
+        self._state[self.active] = (self.blocks, self.answers)
+        self.active = member_id
+        self.blocks, self.answers = self._state.setdefault(member_id, (make_fixtures.event_blocks(), {}))
+        self._render()
+
+    def answers_of(self, member_id: int) -> dict:
+        return self.answers if member_id == self.active else self._state.get(member_id, ({}, {}))[1]
 
     def add_practices(self, count: int, *, first_id: int = 20000000, group: str = "Ryhmä", month: str = "2026-12-01"):
         """Add `count` plain in/out practices on 1.12.2026, one minute apart, to index and details."""
@@ -75,7 +107,8 @@ class FakeMyClub:
         if eid in self.unreachable_edit_ids:
             raise httpx.ConnectError("unreachable", request=request)
         self.edits.append((eid, indication))
-        script = {"content-type": "text/javascript; charset=utf-8"}
+        self.edit_members.append(self.active)
+        script ={"content-type": "text/javascript; charset=utf-8"}
         asks_for_script = (
             "text/javascript" in request.headers.get("accept", "")
             and request.headers.get("x-requested-with") == "XMLHttpRequest"
@@ -172,6 +205,8 @@ class FakeMyClub:
                 self.posts.append(form)
                 ok = form.get("user_session[password]") == [PASSWORD] and form.get("authenticity_token") == ["tok123"]
                 if ok:
+                    if len(self.members) > 1:
+                        self.activate(self.members[0][0])  # assumed: a new session starts as the first member
                     # Host-only session cookie, as on the real site.
                     return httpx.Response(302, headers={"location": "/flow/", "set-cookie": f"{SESSION_COOKIE}; Path=/"})
                 return self._html(fixture("login.html"))
@@ -181,6 +216,14 @@ class FakeMyClub:
                 if self.signed_out_status == 401:
                     return httpx.Response(401)
                 return self._html(fixture("login.html"))
+            if path == "/flow/select_account" and request.method == "GET":
+                wanted = request.url.params.get("id", "")
+                if not wanted.isdigit() or int(wanted) not in dict(self.members):
+                    return httpx.Response(404)
+                self.selects.append(int(wanted))
+                if not self.ignore_select:
+                    self.activate(int(wanted))
+                return httpx.Response(302, headers={"location": "/flow/"})
             edit = re.fullmatch(r"/flow/events/(\d+)/edit", path)
             if edit and request.method == "GET":
                 return self._edit(int(edit.group(1)), request)

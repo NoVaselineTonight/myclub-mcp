@@ -89,12 +89,12 @@ def _login(transport: httpx.BaseTransport | None) -> int:
         except ERRORS as error:  # not something a second try at typing would fix
             print(f"Sign-in failed: {error}")
             return 1
-        return _save_login(club, email, password, len(client.members))
+        return _save_login(club, email, password, [member.name for member in client.members])
     print(f"\nThat was {ATTEMPTS} tries, so I stopped. Nothing was saved. Run this again when you are ready.")
     return 1
 
 
-def _save_login(club: str, email: str, password: str, members: int) -> int:
+def _save_login(club: str, email: str, password: str, members: list[str]) -> int:
     existing = _existing_setup()
     remember = _stay_logged_in()
     if existing.get("email") not in (None, email):
@@ -120,7 +120,14 @@ def _save_login(club: str, email: str, password: str, members: int) -> int:
         }
     )
     kept = "password stored" if remember else "password not stored"
-    print(f"Signed in to {club}.myclub.fi ({members} member on this login). Setup saved, {kept}.")
+    print(f"Signed in to {club}.myclub.fi. Setup saved, {kept}.")
+    if len(members) > 1:
+        print(
+            f"\nThis login has {len(members)} members: {', '.join(members)}.\n"
+            "When you ask Claude something, say whose events you mean, for example:\n"
+            f'  "Mark {members[-1]} in for all practices next week."\n'
+            "If you do not say, Claude asks you."
+        )
     return 0
 
 
@@ -187,9 +194,17 @@ def _logout() -> int:
     return 0
 
 
-def _check(transport: httpx.BaseTransport | None, capture: str | None) -> int:
+def _check(transport: httpx.BaseTransport | None, capture: str | None, member: str | None = None) -> int:
     try:
         client = config.default_client(transport)
+        members = client.members_on_login()
+        if len(members) > 1 and not member:
+            print(
+                f"This login has {len(members)} members. Say which one to check: add --member and the name "
+                'or part of it, for example: check --member "Liisa"'
+            )
+            return 1
+        client.act_as(member)
         list_html = client.get("/flow/events", {"display_mode": "list"})
         index = parse_event_index(list_html)
         months = sorted({entry.month for entry in index})
@@ -234,6 +249,7 @@ def main(argv: list[str] | None = None, *, transport: httpx.BaseTransport | None
     commands.add_parser("login", help="store your myClub login on this computer")
     check = commands.add_parser("check", help="read-only test against myClub")
     check.add_argument("--capture", metavar="FOLDER", help="also save the raw pages to FOLDER")
+    check.add_argument("--member", metavar="NAME", help="on a login with several members: whose events to check")
     commands.add_parser("logout", help="remove the stored password and session from this computer")
     link = commands.add_parser("connect", help="add this server to Claude desktop")
     link.add_argument("--print", dest="print_only", action="store_true", help="only show what to add, change nothing")
@@ -250,7 +266,7 @@ def main(argv: list[str] | None = None, *, transport: httpx.BaseTransport | None
     if args.command == "logout":
         return _logout()
     if args.command == "check":
-        return _check(transport, args.capture)
+        return _check(transport, args.capture, args.member)
     if args.command == "connect":
         return _connect(args.print_only, args.remove)
     from .server import run

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urljoin
@@ -38,8 +39,8 @@ class LoginFailed(MyClubError):
     """myClub did not accept the sign-in."""
 
 
-class MultipleMembers(MyClubError):
-    """The login has several members and this program cannot yet choose between them."""
+class MemberNotChosen(MyClubError):
+    """It is not settled which member of the login to act as, so nothing is read or changed."""
 
 
 class _SignedOut(MyClubError):
@@ -57,7 +58,9 @@ class MyClubClient:
         self.club = club
         self.members: list[Member] = []
         self._member_checked = False
-        self._refusal: MultipleMembers | None = None
+        # The member this session acts as. A login with one member has no choice to make;
+        # with several (a parent and a child) the caller must name one with act_as().
+        self._chosen: Member | None = None
         self._get_credentials = get_credentials
         self._cookie_path = cookie_path
         self._http = httpx.Client(
@@ -96,9 +99,8 @@ class MyClubClient:
         full_url = str(httpx.URL(url, params=params)) if params else url
         # Refuse a request that is not allowed before doing anything else at all.
         gate.check("GET", full_url, self.club, attendance_event_id=attendance_event_id)
-        if self._refusal is not None:
-            raise self._refusal
         self._ensure_member_checked()
+        self._require_member()
 
         headers: dict[str, str] = {}
         if xhr or script:
@@ -118,15 +120,16 @@ class MyClubClient:
             html = fetch()
             if html is None or is_login_page(html):
                 raise NotSignedIn("myClub keeps asking to sign in")
+        if not (xhr or script):
+            self._check_still_acting(html)
         return html
 
     def submit_form(self, path: str, data: dict[str, str], *, attendance_event_id: int) -> str:
         """POST a form of the club site the way its own scripts do. The gate decides what may be sent."""
         url = f"https://{self.club}.myclub.fi{path}"
         gate.check("POST", url, self.club, attendance_event_id=attendance_event_id, form=data)
-        if self._refusal is not None:
-            raise self._refusal
         self._ensure_member_checked()
+        self._require_member()
         token = parse_csrf_token(self.get("/flow/events", {"display_mode": "list"}))
         headers = {"X-CSRF-Token": token, "X-Requested-With": "XMLHttpRequest", "Accept": SCRIPT_ACCEPT}
         try:
@@ -138,8 +141,6 @@ class MyClubClient:
         return reply
 
     def login(self) -> None:
-        if self._refusal is not None:
-            raise self._refusal
         # Start from no session at all. A session that is still valid is sent straight past
         # the sign-in form, so the email and password given now would never be checked: a
         # second person logging in on the same computer would silently keep acting as the first.
@@ -171,6 +172,120 @@ class MyClubClient:
             raise LoginFailed(f"signed in, but {self.club}.myclub.fi still asks to sign in")
         self._check_members(home)
         self._save_cookies()
+        if self._chosen is not None and len(self.members) > 1:
+            # A new session need not start as the member that was chosen: choose again.
+            self._switch_to(self._chosen)
+
+    # -- which member of the login ------------------------------------------
+
+    @property
+    def active_member_id(self) -> int | None:
+        """The member this session acts as, once that is settled."""
+        return self._chosen.id if self._chosen else None
+
+    def members_on_login(self) -> list[Member]:
+        """The members this login can act as, signing in first if needed."""
+        self._ensure_member_checked()
+        return list(self.members)
+
+    def act_as(self, name: str | None) -> Member:
+        """Act as the member with this name (or part of it) from now on.
+
+        A login with one member needs no name. With several, a name that fits exactly
+        one of them is required: this never falls back to whoever happens to be current.
+        """
+        self._ensure_member_checked()
+        member = self._match(name)
+        if len(self.members) == 1:
+            self._chosen = member
+        else:
+            self._switch_to(member)
+        return self._chosen
+
+    def _names(self) -> str:
+        return ", ".join(member.name for member in self.members)
+
+    def _match(self, name: str | None) -> Member:
+        wanted = " ".join(name.split()).casefold() if isinstance(name, str) else ""
+        if not wanted:
+            if len(self.members) == 1:
+                return self.members[0]
+            raise MemberNotChosen(
+                f"this myClub login has several members: {self._names()}. Ask the user which of them "
+                "they mean and pass that name as member. Do not pick one yourself"
+            )
+        exact = [member for member in self.members if member.name.casefold() == wanted]
+        found = exact or [member for member in self.members if wanted in member.name.casefold()]
+        if len(found) == 1:
+            return found[0]
+        shown = "".join(ch for ch in name if ch.isprintable())[:60]
+        if found:
+            raise MemberNotChosen(
+                f"'{shown}' fits several members of this myClub login ({self._names()}). Use the full name"
+            )
+        raise MemberNotChosen(
+            f"this myClub login has no member called '{shown}'. It can act as: {self._names()}. "
+            "Nothing was read or changed"
+        )
+
+    def _require_member(self) -> None:
+        if self._chosen is None:
+            self._match(None)  # raises, naming the members to choose from
+
+    def _switch_to(self, member: Member) -> None:
+        """Make myClub act as this member, and prove it on the page before going on.
+
+        The request is the account menu's own link. Switching was never seen on the live
+        site, so nothing is taken on trust: unless a page then marks exactly this member
+        as the current one, no member counts as chosen and every later request is refused.
+        """
+        self._chosen = None
+        if [m.id for m in self.members if m.active] != [member.id]:
+            page = self._select(member)
+            if page is None:  # the session had ended
+                self.login()
+                page = self._select(member)
+                if page is None:
+                    raise NotSignedIn("myClub keeps asking to sign in")
+            shown = parse_members(page)
+            if not shown:
+                shown = parse_members(self._request("GET", f"https://{self.club}.myclub.fi/flow/"))
+            if [m.id for m in shown if m.active] != [member.id]:
+                raise PageChanged("confirmation that myClub switched to the chosen member")
+            self.members = shown
+            self._save_cookies()
+        self._chosen = next(m for m in self.members if m.id == member.id)
+
+    def _select(self, member: Member) -> str | None:
+        """The page myClub answers the switch with, or None if it asks to sign in instead."""
+        try:
+            page = self._request(
+                "GET",
+                f"https://{self.club}.myclub.fi/flow/select_account",
+                params={"id": str(member.id)},
+                select_member_id=member.id,
+            )
+        except _SignedOut:
+            return None
+        return None if is_login_page(page) else page
+
+    def _check_still_acting(self, html: str) -> None:
+        """A whole page shows who the session acts as: stop if it is not the chosen member.
+
+        Only logins with several members are looked at, so a login with one member is
+        never held up by this.
+        """
+        if len(set(re.findall(r"select_account\?id=(\d+)", html))) < 2:
+            return
+        shown = parse_members(html)
+        chosen = self._chosen
+        self.members = shown
+        if chosen is None or [m.id for m in shown if m.active] != [chosen.id]:
+            self._chosen = None
+            raise MyClubError(
+                "myClub shows another member as the current one than the one that was chosen, "
+                "so this was stopped and nothing further was done. Try again"
+            )
 
     def _ensure_member_checked(self) -> None:
         """Once per process, before anything else: which member does this session act as?
@@ -196,18 +311,12 @@ class MyClubClient:
         members = parse_members(home)
         if not members:
             raise PageChanged("the account menu that lists this login's member")
-        if len(members) > 1:
-            names = ", ".join(member.name for member in members)
-            # Sticky: drop the session so nothing can act as an unknown member later.
-            self._refusal = MultipleMembers(
-                f"this login has several members ({names}); choosing between them is not supported yet"
-            )
-            self._http.cookies.clear()
-            if self._cookie_path:
-                self._cookie_path.unlink(missing_ok=True)
-            raise self._refusal
         self.members = members
         self._member_checked = True
+        if len(members) == 1:
+            self._chosen = members[0]
+        elif self._chosen is not None and self._chosen.id not in {member.id for member in members}:
+            self._chosen = None
 
     # -- internals --------------------------------------------------------
 
@@ -219,13 +328,21 @@ class MyClubClient:
         params: dict[str, str] | None = None,
         data: dict[str, str] | None = None,
         attendance_event_id: int | None = None,
+        select_member_id: int | None = None,
         headers: dict[str, str] | None = None,
     ) -> str:
         if params:
             url = str(httpx.URL(url, params=params))
         for _ in range(MAX_REDIRECTS + 1):
             # The gate sees the complete URL, query included, exactly as it will be sent.
-            gate.check(method, url, self.club, attendance_event_id=attendance_event_id, form=data)
+            gate.check(
+                method,
+                url,
+                self.club,
+                attendance_event_id=attendance_event_id,
+                select_member_id=select_member_id,
+                form=data,
+            )
             try:
                 response = self._http.request(method, url, data=data, headers=headers)
             except httpx.HTTPError as error:

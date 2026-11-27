@@ -5,10 +5,8 @@ import pytest
 
 import make_fixtures
 from fake_myclub import EMAIL, PASSWORD, FakeMyClub
-from myclub_mcp.client import MultipleMembers, MyClubClient
+from myclub_mcp.client import MemberNotChosen, MyClubClient
 from myclub_mcp.parse import PageChanged
-
-SECOND = '<a href="https://lepy.myclub.fi/flow/select_account?id=1000002">Testi Lapsi</a>'
 
 
 def make_client(site, tmp_path=None):
@@ -20,44 +18,17 @@ def make_client(site, tmp_path=None):
     )
 
 
-def two_members(site):
-    page = make_fixtures.list_page(make_fixtures.index_entries()).replace("<nav>", "<nav>" + SECOND)
-    site.pages["/flow/"] = page
-    site.pages["/flow/events"] = page
-
-
-def test_the_refusal_holds_for_every_later_call():
+def test_until_a_member_is_chosen_every_call_is_refused_without_a_request():
     site = FakeMyClub()
-    two_members(site)
+    site.add_member(1000002, "Testi Lapsi")
     client = make_client(site)
-    with pytest.raises(MultipleMembers):
+    with pytest.raises(MemberNotChosen):
         client.get("/flow/events")
     sent = len(site.requests)
     for _ in range(3):
-        with pytest.raises(MultipleMembers):
+        with pytest.raises(MemberNotChosen):
             client.get("/flow/events/10857073/edit", {"indication": "yes"}, attendance_event_id=10857073, script=True)
     assert len(site.requests) == sent
-    assert site.edits == []
-
-
-def test_refusal_drops_the_session(tmp_path):
-    site = FakeMyClub()
-    two_members(site)
-    client = make_client(site, tmp_path)
-    with pytest.raises(MultipleMembers):
-        client.get("/flow/events")
-    assert not (tmp_path / "cookies.json").exists()
-    assert len(client._http.cookies.jar) == 0
-
-
-def test_members_are_checked_when_the_session_comes_from_the_cookie_file(tmp_path):
-    site = FakeMyClub()
-    make_client(site, tmp_path).get("/flow/events")  # signs in with one member, saves cookies
-    two_members(site)  # the login gains a second member later
-    client = make_client(site, tmp_path)
-    with pytest.raises(MultipleMembers) as refusal:
-        client.get("/flow/events/10857073/edit", {"indication": "yes"}, attendance_event_id=10857073, script=True)
-    assert "Testi Lapsi" in str(refusal.value)
     assert site.edits == []
 
 

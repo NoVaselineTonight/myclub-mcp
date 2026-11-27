@@ -85,3 +85,35 @@ def test_blocked_message_names_method_and_path_but_not_query():
 def test_club_name_cannot_smuggle_a_host():
     with pytest.raises(BlockedRequest):
         check("GET", "https://evil.example/flow/events", "evil.example/x")
+
+
+SWITCH = "https://lepy.myclub.fi/flow/select_account"
+
+
+def test_switching_member_is_allowed_only_to_the_member_the_caller_named():
+    assert check("GET", f"{SWITCH}?id=1000002", "lepy", select_member_id=1000002) is None
+
+
+@pytest.mark.parametrize(
+    "method,url,named",
+    [
+        ("GET", f"{SWITCH}?id=1000002", None),  # nobody was named
+        ("GET", f"{SWITCH}?id=1000003", 1000002),  # another member than the one named
+        ("GET", SWITCH, 1000002),
+        ("GET", f"{SWITCH}?id=1000002&next=/management", 1000002),
+        ("GET", f"{SWITCH}?id=1000002&id=1000003", 1000002),
+        ("GET", f"{SWITCH}?id=01000002x", 1000002),
+        ("POST", f"{SWITCH}?id=1000002", 1000002),
+        ("GET", "https://id.myclub.fi/flow/select_account?id=1000002", 1000002),
+    ],
+)
+def test_other_switch_requests_are_blocked(method, url, named):
+    with pytest.raises(BlockedRequest):
+        check(method, url, "lepy", select_member_id=named)
+
+
+def test_naming_a_member_opens_nothing_else():
+    with pytest.raises(BlockedRequest):
+        check("GET", "https://lepy.myclub.fi/flow/profile", "lepy", select_member_id=1000002)
+    with pytest.raises(BlockedRequest):
+        check("GET", "https://lepy.myclub.fi/flow/events/10857073/edit?indication=yes", "lepy", select_member_id=1000002)

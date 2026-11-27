@@ -133,7 +133,20 @@ def index_entries():
     ]
 
 
-def list_page(entries):
+MEMBERS = [(1000001, "Testi Valmentaja")]
+
+
+def member_links(members=MEMBERS, active=1000001):
+    """The account menu's member links. On the live site (seen 2026-11-27 on a login with one
+    member) the current member's link carries the class "active"."""
+    return "\n".join(
+        f'<a class="{"active " if member_id == active else ""}dropdown-item dropdown-subitem" '
+        f'href="https://lepy.myclub.fi/flow/select_account?id={member_id}">{name}</a>'
+        for member_id, name in members
+    )
+
+
+def list_page(entries, members=MEMBERS, active=1000001):
     """The list page as the real site serves it: an index of events, details loaded separately."""
     import html
     import json
@@ -142,7 +155,7 @@ def list_page(entries):
     return f"""<!DOCTYPE html><html lang="fi"><head><title>Tapahtumat</title><meta name="csrf-token" content="csrf-fixture"></head>
 <body class="events index production nice-checkboxes">
 <nav><a href="/flow/events">Tapahtumat</a>
-<a href="https://lepy.myclub.fi/flow/select_account?id=1000001">Testi Valmentaja</a>
+{member_links(members, active)}
 <a href="/flow/logout">Kirjaudu ulos</a></nav>
 <div class="events-index"><div id="events" data-events="{index}" data-url="/flow/events/details" data-loaded="false">
 <div class="list list-events"></div>

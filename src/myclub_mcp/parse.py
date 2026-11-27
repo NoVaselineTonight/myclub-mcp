@@ -101,7 +101,11 @@ def parse_absence_form(reply: str) -> str | None:
 
 
 def parse_members(html: str) -> list[Member]:
-    """Members this login can act as, from the account menu links."""
+    """Members this login can act as, from the account menu links.
+
+    The current member's link carries the class "active" (seen on the live site). The page
+    lists every member twice, in the desktop menu and in the mobile one.
+    """
     members: dict[int, Member] = {}
     for link in _soup(html).find_all("a", href=True):
         try:
@@ -113,7 +117,12 @@ def parse_members(html: str) -> list[Member]:
         ids = parse_qs(parts.query).get("id", [])
         if ids and ids[0].isdigit():
             member_id = int(ids[0])
-            members.setdefault(member_id, Member(id=member_id, name=_text(link)))
+            active = "active" in (link.get("class") or [])
+            known = members.get(member_id)
+            if known is None:
+                members[member_id] = Member(id=member_id, name=_text(link), active=active)
+            elif active and not known.active:
+                members[member_id] = Member(id=member_id, name=known.name, active=True)
     return list(members.values())
 
 

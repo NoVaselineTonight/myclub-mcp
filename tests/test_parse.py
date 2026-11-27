@@ -99,7 +99,7 @@ def test_spots_left(events):
 
 
 def test_members(fixture_html):
-    assert parse_members(fixture_html("events_list.html")) == [Member(id=1000001, name="Testi Valmentaja")]
+    assert parse_members(fixture_html("events_list.html")) == [Member(id=1000001, name="Testi Valmentaja", active=True)]
 
 
 def test_members_deduplicated(fixture_html):

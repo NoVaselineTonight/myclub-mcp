@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from fake_myclub import EMAIL, PASSWORD, FakeMyClub, fixture
-from myclub_mcp.client import LoginFailed, MultipleMembers, MyClubClient, MyClubError
+from myclub_mcp.client import LoginFailed, MyClubClient, MyClubError
 from myclub_mcp.gate import BlockedRequest
 from myclub_mcp.parse import NotSignedIn
 
@@ -161,15 +161,6 @@ def test_params_are_sent():
     client = MyClubClient("lepy", lambda: (EMAIL, PASSWORD), cookie_path=None, transport=httpx.MockTransport(spy))
     client.get("/flow/events", {"display_mode": "list"})
     assert seen["query"] == "display_mode=list"
-
-
-def test_more_than_one_member_refused():
-    server = FakeMyClub()
-    extra = '<a href="https://lepy.myclub.fi/flow/select_account?id=1000002">Testi Lapsi</a>'
-    server.pages["/flow/"] = fixture("events_list.html").replace("<nav>", "<nav>" + extra)
-    with pytest.raises(MultipleMembers) as exc:
-        make_client(server).get("/flow/events")
-    assert "Testi Lapsi" in str(exc.value)
 
 
 def test_members_known_after_login():
